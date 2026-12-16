@@ -2638,7 +2638,7 @@ def email_outstanding_fires(region_id=None):
                 traceback.print_exc()
 
             if region:
-                f = StringIO()
+                f = BytesIO()
                 book = Workbook()
                 total_reports = outstanding_fires(book, region, qs, rpt_date)
                 book.add_sheet('Sheet 2')
