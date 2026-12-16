@@ -18,10 +18,9 @@ from bfrs.models import (Bushfire, BushfireSnapshot, District, Region,BushfirePr
     )
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse
-from django.core.mail import send_mail
 # from cStringIO import StringIO
 from io import StringIO
-from django.core.mail import EmailMessage
+from bfrs.email import TemplateEmailBase, send_sms_email
 from django.core.exceptions import ObjectDoesNotExist
 from django.conf import settings
 from django.contrib.auth.models import User, Group, Permission
@@ -1201,24 +1200,19 @@ def send_email_orig(context):
         subject = context.get("subject") or ""
         if settings.ENV_TYPE != "PROD":
             subject += ' ({})'.format(settings.ENV_TYPE)
-        body = render_to_string(context["template"],context=context)
-        """
-        if context.get("save_email_to_file"):
-            with open(context["save_email_to_file"],'wb') as f:
-                f.write(u'{}'.format(body).encode('utf-8'))
-        """
-        message = EmailMessage(
-            subject=subject, 
-            body=body, 
-            from_email=context.get("from_email",settings.FROM_EMAIL), 
-            to=context.get("to_email") or None, 
-            cc=concat_email_addresses(context.get("cc_email",settings.CC_EMAIL),context.get("user_email")), 
-            bcc=context.get("bcc_email",settings.BCC_EMAIL))
+        email = TemplateEmailBase(subject=subject, html_template=context["template"])
+        attachments = []
         for attachment in context.get("attachments") or []:
             with open(attachment[0],'rb') as f:
-                message.attach(attachment[1],f.read(),attachment[2])
-        message.content_subtype = 'html'
-        ret = message.send()
+                attachments.append((attachment[1], f.read(), attachment[2]))
+        ret = email.send(
+            context.get("to_email") or None,
+            from_address=context.get("from_email", settings.FROM_EMAIL),
+            context=context,
+            attachments=attachments,
+            cc=concat_email_addresses(context.get("cc_email", settings.CC_EMAIL), context.get("user_email")),
+            bcc=context.get("bcc_email", settings.BCC_EMAIL),
+        )
     
         if not ret :
             subject = (context.get("failed_subject") or "Failed to send email \" {}\"").format(subject)
@@ -1354,7 +1348,7 @@ def send_sms(context):
             TO_SMS_ADDRESS = [phone_no + '@' + settings.SMS_POSTFIX for phone_no in context["phones"].values()]
         else:
             TO_SMS_ADDRESS = [context["phones"] + '@' + settings.SMS_POSTFIX]
-        ret = send_mail('', message, settings.EMAIL_TO_SMS_FROMADDRESS, TO_SMS_ADDRESS)
+        ret = send_sms_email(message, settings.EMAIL_TO_SMS_FROMADDRESS, TO_SMS_ADDRESS)
     
         if not ret :
             subject = context.get("failed_subject") or "Failed to send sms"
@@ -1381,9 +1375,11 @@ def support_email(subject, body,user_email):
     if not settings.SUPPORT_EMAIL and not user_email:
        return
 
-    message = EmailMessage(subject=subject, body=body, from_email=settings.FROM_EMAIL, to=settings.SUPPORT_EMAIL,cc=[user_email] if user_email else None)
-    message.content_subtype = 'html'
-    ret = message.send()
+    email = TemplateEmailBase(subject=subject, html_template="bfrs/email/message.html")
+    ret = email.send(
+        settings.SUPPORT_EMAIL, from_address=settings.FROM_EMAIL,
+        context={"body": body}, cc=[user_email] if user_email else None,
+    )
     if not ret:
         logger.error('Failed to send Support Email<br>subject: {}<br>body: {}'.format(subject, body))
 

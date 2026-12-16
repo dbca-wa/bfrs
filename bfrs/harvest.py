@@ -22,7 +22,7 @@ import re
 
 from bfrs.models import Bushfire
 from bfrs.utils import serialize_bushfire, create_admin_user
-from django.core.mail import EmailMessage
+from bfrs.email import TemplateEmailBase
 from django.core.exceptions import ObjectDoesNotExist
 
 logger = logging.getLogger(__name__)
@@ -239,9 +239,9 @@ def support_email(subject, body, e=None):
     if not settings.SUPPORT_EMAIL:
        return
 
-    message = EmailMessage(subject=subject, body=body, from_email=settings.FROM_EMAIL, to=settings.SUPPORT_EMAIL)
-    message.content_subtype = 'html'
-    message.send()
+    email = TemplateEmailBase(subject=subject, html_template="bfrs/email/message.html")
+    if not email.send(settings.SUPPORT_EMAIL, from_address=settings.FROM_EMAIL, context={"body": body}):
+        logger.error("Failed to send harvest support email: %s", subject)
 
 
 def cron(request=None):

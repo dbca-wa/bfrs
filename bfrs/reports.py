@@ -13,10 +13,10 @@ import shutil
 
 from django.http import HttpResponse, HttpResponseRedirect
 from django.template.response import TemplateResponse
-from django.core.mail import send_mail
 from django.db import connection
-from io import BytesIO
-from django.core.mail import EmailMessage
+# from cStringIO import StringIO
+from io import StringIO
+from bfrs.email import PlainTextEmail
 from django.conf import settings
 from django.utils import timezone
 import os
@@ -2654,12 +2654,14 @@ def email_outstanding_fires(region_id=None):
                     subject = 'Outstanding Fires Report - {} - {} - {} Outstanding Fires'.format(region_name, rpt_date.strftime('%d-%b-%Y'),total_reports) 
                     body = 'Outstanding Fires Report - {} - {} - {} Outstanding Fires'.format(region_name, rpt_date.strftime('%d-%b-%Y'),total_reports) 
 
-                message = EmailMessage(subject=subject, body=body, from_email=settings.FROM_EMAIL, to=email_to, cc=settings.CC_EMAIL, bcc=settings.BCC_EMAIL)
+                email = PlainTextEmail(subject=subject)
+                attachments = []
                 if total_reports > 0:
                     filename = 'outstanding_fires_{}_{}.xls'.format(region_name.replace(' ', '').lower(), rpt_date.strftime('%d-%b-%Y'))
-                    message.attach(filename, f.getvalue(), "application/vnd.ms-excel")
+                    attachments.append((filename, f.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
 
-                message.send()
+                if not email.send(email_to, from_address=settings.FROM_EMAIL, context={"body": body}, attachments=attachments, cc=settings.CC_EMAIL, bcc=settings.BCC_EMAIL):
+                    logger.error("Failed to send outstanding fires report: %s", subject)
 
 def outstanding_fires(book, region, queryset, rpt_date):
     qs = queryset.filter(region_id=region.id)

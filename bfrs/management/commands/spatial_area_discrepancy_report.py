@@ -2,10 +2,9 @@ from io import BytesIO
 
 from django.db import connection, transaction
 from django.conf import settings
-from django.core.mail import EmailMessage
 from django.core.management.base import BaseCommand
-from django.template.loader import render_to_string
 from django.utils import timezone
+from bfrs.email import TemplateEmailBase
 
 from datetime import datetime
 from email.mime.application import MIMEApplication
@@ -224,21 +223,15 @@ class Command(BaseCommand):
             "financial_year": financial_year,
         }
 
-        body = render_to_string(template, context=context)
+        email = TemplateEmailBase(subject=subject, html_template=template)
+        ret = int(bool(email.send(
+            to_email, from_address=settings.FROM_EMAIL,
+            context=context, attachments=attachments,
+        )))
 
-        message = EmailMessage(
-            subject=subject,
-            body=body,
-            from_email=settings.FROM_EMAIL,
-            to=to_email,
-        )
-        for attachment in attachments:
-            message.attach(attachment)
-        message.content_subtype = "html"
-        ret = message.send()
-
-        logger.info(
-            f"Email sent to {to_email} with subject '{content}' and return code {ret}"
-        )
+        if ret:
+            logger.info(f"Email sent to {to_email} with subject '{content}'")
+        else:
+            logger.error(f"Failed to send email to {to_email} with subject '{content}'")
 
         return ret
